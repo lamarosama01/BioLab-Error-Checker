@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BioLab Error Checker</title>
+<style>
+*{box-sizing:border-box}body{font-family:Arial,sans-serif;background:#eef7f1;color:#14213d;margin:0;padding:1rem}
+main{max-width:30rem;margin:auto;background:#fff;padding:1.5rem;border-radius:12px}h1,h2{text-align:center}
+nav,.row{display:flex;gap:.5rem}label{display:block;font-weight:bold;margin:.8rem 0 .3rem}
+input,select,button{font-size:1rem;padding:.7rem;border:1px solid #c5cfdc;border-radius:8px}input{flex:1;min-width:0}
+button{width:100%;margin-top:.6rem;background:#0b6b3a;color:#fff;border:0}.clear{background:#6c757d}
+nav button{background:#e6f4ec;color:#14213d}nav button.on{background:#0b6b3a;color:#fff}
+output{display:block;text-align:center;font-weight:bold;margin-top:.8rem;border-radius:8px}
+output.ok{background:#e6f4ec;color:#0b6b3a;padding:1rem}output.bad{background:#ffe0e0;color:#c62828;padding:1rem}
+</style></head><body><main><h1>BioLab Error Checker</h1>
+<nav><button class="on" onclick="openTab('dil',this)">Dilution</button><button onclick="openTab('mol',this)">Molarity</button><button onclick="openTab('mas',this)">Mass</button></nav>
+<section id="dil"><h2>Dilution (C1V1 = C2V2)</h2><p>Leave the ONE box you want to calculate empty.</p><label for="c1">C1</label><div class="row"><input type="number" step="any" id="c1"><select id="c1u" aria-label="C1 unit"><option value="1">M</option><option value="0.001">mM</option></select></div><label for="v1">V1</label><div class="row"><input type="number" step="any" id="v1"><select id="v1u" aria-label="V1 unit"><option value="0.001" selected>mL</option><option value="1">L</option><option value="0.000001">µL</option></select></div><label for="c2">C2</label><div class="row"><input type="number" step="any" id="c2"><select id="c2u" aria-label="C2 unit"><option value="1">M</option><option value="0.001">mM</option></select></div><label for="v2">V2</label><div class="row"><input type="number" step="any" id="v2"><select id="v2u" aria-label="V2 unit"><option value="0.001" selected>mL</option><option value="1">L</option><option value="0.000001">µL</option></select></div><button onclick="dilution()">Calculate</button><button class="clear" onclick="clearTab('dil')">Clear</button><output></output></section><section id="mol" hidden><h2>Molarity</h2><label for="m">Mass of solute (g)</label><div class="row"><input type="number" step="any" id="m"></div><label for="mw">Molar mass (g/mol)</label><div class="row"><input type="number" step="any" id="mw"></div><label for="vol">Solution volume</label><div class="row"><input type="number" step="any" id="vol"><select id="volu" aria-label="Solution volume unit"><option value="0.001">mL</option><option value="1" selected>L</option><option value="0.000001">µL</option></select></div><button onclick="molarity()">Calculate</button><button class="clear" onclick="clearTab('mol')">Clear</button><output></output></section><section id="mas" hidden><h2>Mass</h2><label for="dm">Desired molarity</label><div class="row"><input type="number" step="any" id="dm"><select id="dmu" aria-label="Desired molarity unit"><option value="1">M</option><option value="0.001">mM</option></select></div><label for="dv">Desired volume</label><div class="row"><input type="number" step="any" id="dv"><select id="dvu" aria-label="Desired volume unit"><option value="0.001">mL</option><option value="1" selected>L</option><option value="0.000001">µL</option></select></div><label for="dmw">Molar mass (g/mol)</label><div class="row"><input type="number" step="any" id="dmw"></div><button onclick="mass()">Calculate</button><button class="clear" onclick="clearTab('mas')">Clear</button><output></output></section>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const unit = id => Number(el(id + "u").value);   // converts to M or L
+const EMPTY = "Error: Please fill in all fields!";
+const LOW = "Error: Values must be greater than 0!";
+
+// Show a result (blue) or an error (red)
+function show(tab, text, ok) {
+  const out = el(tab).querySelector("output");
+  out.textContent = text;
+  out.className = ok ? "ok" : "bad";
+}
+
+// Read several boxes; stop if one is empty or not above zero
+function readAll(tab, ids) {
+  if (ids.some(id => el(id).value === "")) { show(tab, EMPTY); return null; }
+  const values = ids.map(id => Number(el(id).value));
+  if (values.some(v => v <= 0)) { show(tab, LOW); return null; }
+  return values;
+}
+
+function dilution() {
+  const ids = ["c1", "v1", "c2", "v2"];
+  const empty = ids.filter(id => el(id).value === "");
+  if (empty.length !== 1) return show("dil", "Please leave EXACTLY ONE field empty to calculate it.");
+  const known = ids.filter(id => id !== empty[0]);
+  const values = readAll("dil", known);
+  if (!values) return;
+
+  // Convert every value to the same base unit
+  const x = {};
+  known.forEach((id, i) => x[id] = values[i] * unit(id));
+  const target = empty[0];
+  if (target === "c1") x.c1 = x.c2 * x.v2 / x.v1;
+  if (target === "v1") x.v1 = x.c2 * x.v2 / x.c1;
+  if (target === "c2") x.c2 = x.c1 * x.v1 / x.v2;
+  if (target === "v2") x.v2 = x.c1 * x.v1 / x.c2;
+
+  // A dilution can only lower the concentration
+  if (x.c2 > x.c1) return show("dil", "Error: C2 cannot be higher than C1.");
+
+  const answer = x[target] / unit(target);
+  const name = el(target + "u").selectedOptions[0].text;
+  show("dil", target.toUpperCase() + " = " + answer.toFixed(2) + " " + name, true);
+}
+
+function molarity() {
+  const v = readAll("mol", ["m", "mw", "vol"]);
+  if (!v) return;
+  const [grams, molarMass, volume] = v;
+  show("mol", "Molarity = " + (grams / molarMass / (volume * unit("vol"))).toFixed(4) + " M", true);
+}
+
+function mass() {
+  const v = readAll("mas", ["dm", "dv", "dmw"]);
+  if (!v) return;
+  const [conc, volume, molarMass] = v;
+  const grams = conc * unit("dm") * volume * unit("dv") * molarMass;
+  show("mas", "Required Mass = " + grams.toFixed(2) + " g", true);
+}
+
+function openTab(id, button) {
+  document.querySelectorAll("section").forEach(s => s.hidden = s.id !== id);
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b === button));
+}
+
+function clearTab(id) {
+  el(id).querySelectorAll("input").forEach(i => i.value = "");
+  const out = el(id).querySelector("output");
+  out.textContent = "";
+  out.className = "";
+}
+</script></body></html>
